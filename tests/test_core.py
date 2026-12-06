@@ -62,3 +62,30 @@ def test_missing_key_raises(monkeypatch):
 def test_ollama_key_not_required(monkeypatch):
     monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
     assert providers.resolve_key(providers.PROVIDERS["ollama"]) == "ollama"
+
+
+def test_openrouter_default_model_is_scoped():
+    assert providers.PROVIDERS["openrouter"].default_model == "nvidia/nemotron-3.5-lightning:free"
+
+
+def test_ollama_has_no_default_model():
+    assert providers.PROVIDERS["ollama"].default_model == ""
+
+
+def test_resolve_model_picks_first_installed():
+    provider = providers.PROVIDERS["ollama"]
+    assert providers.resolve_model(provider, None, ["b:2", "a:1"]) == "b:2"
+
+
+def test_resolve_model_errors_when_none_installed():
+    with pytest.raises(providers.ProviderError):
+        providers.resolve_model(providers.PROVIDERS["ollama"], None, [])
+
+
+def test_resolve_model_rejects_missing_local_model():
+    with pytest.raises(providers.ProviderError):
+        providers.resolve_model(providers.PROVIDERS["ollama"], "nope", ["a:1"])
+
+
+def test_resolve_model_passes_hosted_override_through():
+    assert providers.resolve_model(providers.PROVIDERS["openrouter"], "x/y:free", ["z"]) == "x/y:free"

@@ -56,9 +56,10 @@
 
   .options{display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin:16px 0 0; color:var(--muted); font-size:13px}
   .options label{display:flex; align-items:center; gap:7px}
-  select,input.model{font:500 13px "JetBrains Mono",monospace; color:var(--ink); background:var(--panel);
+  select{font:500 13px "JetBrains Mono",monospace; color:var(--ink); background:var(--panel);
         border:1px solid var(--line); border-radius:8px; padding:7px 9px}
-  input.model{width:230px}
+  select.model{width:260px}
+  select:disabled{color:var(--muted); background:#F1EDE3}
 
   main{padding:22px 0 80px}
   .chat{display:flex; flex-direction:column; gap:22px}
@@ -100,7 +101,7 @@
   @media (max-width:560px){
     .askbox{flex-direction:column; align-items:stretch}
     button.ask{width:100%}
-    input.model{width:100%}
+    select.model{width:100%}
   }
   @media (prefers-reduced-motion:reduce){
     .turn{animation:none}
@@ -146,7 +147,7 @@
             <select id="provider"></select>
           </label>
           <label>Model
-            <input class="model" id="model" type="text" placeholder="default">
+            <select class="model" id="model"></select>
           </label>
         </div>
       </form>
@@ -168,8 +169,8 @@ const form = document.getElementById("ask-form");
 const input = document.getElementById("q");
 const sendBtn = document.getElementById("send");
 const providerSel = document.getElementById("provider");
-const modelInput = document.getElementById("model");
-let config = { default_provider: "openrouter", defaults: {} };
+const modelSel = document.getElementById("model");
+let config = { models: {}, available: {}, default_provider: "openrouter" };
 
 const escapeHtml = (s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 
@@ -229,7 +230,7 @@ async function ask(question){
     const res = await fetch("/api/ask", {
       method: "POST",
       headers: {"Content-Type":"application/json"},
-      body: JSON.stringify({question, provider: providerSel.value, model: modelInput.value.trim(), k: 6}),
+      body: JSON.stringify({question, provider: providerSel.value, model: modelSel.value, k: 6}),
     });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -280,16 +281,25 @@ document.getElementById("chips").addEventListener("click", (event) => {
   if (chip) ask(chip.textContent.trim());
 });
 
-providerSel.addEventListener("change", () => {
-  modelInput.placeholder = "default · " + (config.defaults[providerSel.value] || "");
-  modelInput.value = "";
-});
+function fillModels() {
+  const list = (config.models && config.models[providerSel.value]) || [];
+  if (list.length) {
+    modelSel.innerHTML = list.map((m) => `<option value="${m}">${m}</option>`).join("");
+    modelSel.disabled = false;
+  } else {
+    modelSel.innerHTML = `<option value="">no models — provider unavailable</option>`;
+    modelSel.disabled = true;
+  }
+}
+providerSel.addEventListener("change", fillModels);
 
 fetch("/api/config").then((r) => r.json()).then((cfg) => {
   config = cfg;
-  providerSel.innerHTML = cfg.providers.map((p) =>
-    `<option value="${p}"${p === cfg.default_provider ? " selected" : ""}>${p}</option>`).join("");
-  modelInput.placeholder = "default · " + (cfg.defaults[cfg.default_provider] || "");
+  providerSel.innerHTML = cfg.providers.map((p) => {
+    const ok = cfg.available[p];
+    return `<option value="${p}"${p === cfg.default_provider ? " selected" : ""}${ok ? "" : " disabled"}>${p}${ok ? "" : " — unavailable"}</option>`;
+  }).join("");
+  fillModels();
   document.getElementById("doc-count").textContent = cfg.documents.toLocaleString() + " documents";
 });
 </script>

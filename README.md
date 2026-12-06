@@ -74,7 +74,7 @@ Ask a question on the command line:
 ```sh
 uv run python main.py "How do I renew my Philippine passport?"
 uv run python main.py "requirements for an NBI clearance" --k 8
-uv run python main.py "how much is PhilHealth" --provider ollama --model llama3.2
+uv run python main.py "how much is PhilHealth" --provider ollama
 uv run python main.py "steps to get a TIN" --offline        # retrieval only
 ```
 
@@ -88,12 +88,14 @@ uv run python web.py        # http://localhost:8000
 
 | Provider | Cost | Setup |
 |---|---|---|
-| `openrouter` (default) | Free models | `OPENROUTER_API_KEY` from [openrouter.ai/keys](https://openrouter.ai/keys) |
-| `ollama` | Free, local | Install [Ollama](https://ollama.com/download), then `ollama pull llama3.2` |
+| `openrouter` (default) | Free model | `OPENROUTER_API_KEY` from [openrouter.ai/keys](https://openrouter.ai/keys) — the key is scoped to one free model |
+| `ollama` | Free, local | Install [Ollama](https://ollama.com/download) and pull any model (`ollama pull llama3.2`); the app uses whatever you have installed |
 | `gemini` | Free tier | `GEMINI_API_KEY` from [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 
-The web UI detects a running Ollama and uses an installed model automatically; if
-none is found it says how to install one rather than failing silently.
+There is no hard-coded local model: Ollama is queried for the models you have
+installed, and the first is used (or `--model` picks a specific one). The web UI
+lists your installed models in a dropdown; if Ollama is not running, the option
+is disabled and the field says so rather than failing silently.
 
 Tests and data refresh:
 

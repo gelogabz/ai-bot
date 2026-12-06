@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 
 import assistant
 from corpus import load_documents
-from providers import PROVIDERS, ProviderError, ensure_ready, make_client
+from providers import PROVIDERS, ProviderError, prepare
 from retrieval import BM25Index
 
 RULE = "\u2500" * 68
@@ -82,9 +82,7 @@ def run(args):
         return 0
 
     provider = PROVIDERS[args.provider]
-    model = args.model or provider.default_model
-    client = make_client(provider)
-    status = ensure_ready(provider, client, model)
+    client, model, status = prepare(provider, args.model)
 
     if args.show_prompt:
         print("  --- prompt sent to the model ---")

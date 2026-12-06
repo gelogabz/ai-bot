@@ -25,38 +25,25 @@ ROOT = Path(__file__).resolve().parent
 WEB_DIR = ROOT / "web"
 
 INDEX = BM25Index(load_documents())
-DEFAULT_PROVIDER = None  # filled in main()
-OLLAMA_MODELS = []  # installed local models, detected at startup
-
-
-def pick_default_provider():
-    """Prefer a hosted key if present, otherwise a running local Ollama."""
-    if os.environ.get("OPENROUTER_API_KEY"):
-        return "openrouter"
-    if os.environ.get("GEMINI_API_KEY"):
-        return "gemini"
-    if OLLAMA_MODELS:
-        return "ollama"
-    return "openrouter"
-
-
-def detect_ollama_models():
-    try:
-        client = providers.make_client(providers.PROVIDERS["ollama"])
-        return sorted(model.id for model in client.models.list().data)
-    except Exception:
-        return []
 
 
 def provider_config():
-    defaults = {name: provider.default_model for name, provider in providers.PROVIDERS.items()}
-    if OLLAMA_MODELS and "llama3.2" not in OLLAMA_MODELS:
-        defaults["ollama"] = OLLAMA_MODELS[0]
+    """Report each provider's availability and the models it can serve."""
+    models, available = {}, {}
+    for name, provider in providers.PROVIDERS.items():
+        try:
+            ids = providers.available_models(provider, providers.make_client(provider))
+        except providers.ProviderError:
+            ids = []
+        models[name] = ids
+        available[name] = bool(ids)
+
+    default = next((n for n in ("openrouter", "gemini", "ollama") if available[n]), "openrouter")
     return {
         "providers": sorted(providers.PROVIDERS),
-        "default_provider": DEFAULT_PROVIDER,
-        "defaults": defaults,
-        "ollama_models": OLLAMA_MODELS,
+        "models": models,
+        "available": available,
+        "default_provider": default,
         "documents": len(INDEX.documents),
     }
 
@@ -91,7 +78,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _stream_answer(self, payload):
         question = (payload.get("question") or "").strip()
-        provider_name = payload.get("provider") or DEFAULT_PROVIDER
+        provider_name = payload.get("provider")
+
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Cache-Control", "no-store")
@@ -100,20 +88,21 @@ class Handler(BaseHTTPRequestHandler):
         if not question:
             return self._event({"error": "Ask a question first."})
 
-        provider = providers.PROVIDERS.get(provider_name)
-        if provider is None:
-            return self._event({"error": f"Unknown provider: {provider_name}"})
-
         results = INDEX.search(question, k=int(payload.get("k", 6)))
         passages = [doc for doc, _ in results]
         self._event({"sources": [self._source(doc, score) for doc, score in results]})
         if not passages:
             return self._event({"error": "Nothing in the snapshot matched that question."})
 
-        model = payload.get("model") or provider.default_model
+        provider = providers.PROVIDERS.get(provider_name)
+        if provider is None:
+            self._event({"error": f"Unknown provider: {provider_name}"})
+            return self._event({"done": True})
+
         try:
             client = providers.make_client(provider)
-            providers.ensure_ready(provider, client, model)
+            models = providers.available_models(provider, client)
+            model = providers.resolve_model(provider, payload.get("model"), models)
             for token in assistant.stream_answer(client, model, question, passages):
                 self._event({"token": token})
         except providers.ProviderError as error:
@@ -158,18 +147,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global DEFAULT_PROVIDER, OLLAMA_MODELS
     load_dotenv()
     parser = argparse.ArgumentParser(description="Run the Bayan web assistant.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
 
-    OLLAMA_MODELS = detect_ollama_models()
-    DEFAULT_PROVIDER = pick_default_provider()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"Bayan is serving on http://{args.host}:{args.port}")
-    print(f"Retrieved from {len(INDEX.documents)} documents \u00b7 default provider: {DEFAULT_PROVIDER}")
+    print(f"Retrieved from {len(INDEX.documents)} documents")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -2,9 +2,9 @@
 
 Three providers are supported, chosen with ``--provider``:
 
-- ``openrouter`` (default) — free community models; needs ``OPENROUTER_API_KEY``.
-- ``ollama`` — a model running on your own machine; no key, no cost. The tool
-  checks the server first and prints setup steps if nothing is running.
+- ``openrouter`` (default) — a scoped free model; needs ``OPENROUTER_API_KEY``.
+- ``ollama`` — whatever models you have running locally; no key, no cost. There
+  is no fixed model: the app detects what is installed and uses it.
 - ``gemini`` — Google's free tier; needs ``GEMINI_API_KEY``.
 
 Because Gemini and Ollama both expose an OpenAI-compatible endpoint, one code
@@ -26,7 +26,7 @@ class Provider:
     name: str
     base_url: str
     api_key_env: str
-    default_model: str
+    default_model: str = ""
     needs_key: bool = True
     local: bool = False
 
@@ -36,13 +36,15 @@ PROVIDERS = {
         name="openrouter",
         base_url="https://openrouter.ai/api/v1",
         api_key_env="OPENROUTER_API_KEY",
-        default_model="google/gemma-4-31b-it:free",
+        # The project key is scoped to this one free model; keep it in sync with
+        # the guardrail on the OpenRouter key if it ever changes.
+        default_model="nvidia/nemotron-3.5-lightning:free",
     ),
     "ollama": Provider(
         name="ollama",
         base_url="http://localhost:11434/v1",
         api_key_env="OLLAMA_API_KEY",
-        default_model="llama3.2",
+        default_model="",  # no fixed model: detected from the local server
         needs_key=False,
         local=True,
     ),
@@ -60,8 +62,8 @@ Cannot reach a local Ollama server at http://localhost:11434.
 To use the local provider:
   1. Install Ollama:            https://ollama.com/download
   2. Start it:                  ollama serve
-  3. Pull a tool-capable model: ollama pull llama3.2
-  4. Re-run this command.
+  3. Pull a model:              ollama pull llama3.2   (or any model you like)
+  4. Re-run this command — the app will use whatever you have installed.
 
 Or pick a hosted provider instead:  --provider openrouter   (needs OPENROUTER_API_KEY)
                                     --provider gemini       (needs GEMINI_API_KEY)"""
@@ -81,27 +83,49 @@ def make_client(provider):
     return OpenAI(base_url=provider.base_url, api_key=resolve_key(provider))
 
 
-def ensure_ready(provider, client, model=None):
-    """Validate the provider before the first request. Returns a status line."""
+def available_models(provider, client):
+    """Model ids this provider can serve.
+
+    Local providers are queried live; hosted providers report their configured
+    model. Raises ``ProviderError`` if a local server cannot be reached.
+    """
     if not provider.local:
-        return f"{provider.name} ready"
+        return [provider.default_model] if provider.default_model else []
 
     try:
-        model_ids = [m.id for m in client.models.list().data]
+        return sorted(model.id for model in client.models.list().data)
     except Exception as error:  # connection refused, timeout, etc.
         raise ProviderError(_OLLAMA_HELP) from error
 
-    if not model_ids:
-        raise ProviderError(
-            "Ollama is running but has no models installed.\n"
-            "Pull one first, for example:  ollama pull llama3.2"
-        )
 
-    if model and model not in model_ids:
-        available = ", ".join(sorted(model_ids))
-        raise ProviderError(
-            f"Ollama is running, but the model '{model}' is not installed.\n"
-            f"Installed models: {available}\n"
-            f"Either pull it (ollama pull {model}) or pass --model with one of the above."
-        )
-    return f"ollama ready ({', '.join(sorted(model_ids))})"
+def resolve_model(provider, requested, models):
+    """Choose the model to call: an explicit choice, else a sensible default."""
+    if provider.local:
+        if requested:
+            if requested not in models:
+                installed = ", ".join(models) or "(none)"
+                raise ProviderError(
+                    f"Ollama does not have the model '{requested}'.\n"
+                    f"Installed: {installed}\n"
+                    f"Pull it with:  ollama pull {requested}"
+                )
+            return requested
+        if not models:
+            raise ProviderError(
+                "Ollama is running but has no models installed.\n"
+                "Pull one first, for example:  ollama pull llama3.2"
+            )
+        return models[0]
+
+    return requested or provider.default_model
+
+
+def prepare(provider, requested_model=None):
+    """Build a client, discover models, pick one. Returns (client, model, status)."""
+    client = make_client(provider)
+    models = available_models(provider, client)
+    model = resolve_model(provider, requested_model, models)
+    status = f"{provider.name} ready"
+    if provider.local:
+        status += f" ({', '.join(models)})"
+    return client, model, status
