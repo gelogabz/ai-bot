@@ -5,10 +5,12 @@ build/
 dist/
 wheels/
 *.egg-info
+.pytest_cache/
+.ruff_cache/
 
 # Virtual environments
 .venv
 .env
 
-# test files
-test_*.py
+# OS
+.DS_Store

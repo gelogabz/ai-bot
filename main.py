@@ -1,136 +1,117 @@
-import os
+"""Bayan — a grounded assistant for bettergov.ph.
+
+    python main.py "How do I renew my Philippine passport?"
+    python main.py "requirements for an NBI clearance" --k 8
+    python main.py "SSS sickness benefit" --provider ollama
+    python main.py "how to get a TIN" --offline      # retrieval only, no model
+
+Retrieval runs over a local snapshot of the site; the answer is generated only
+from the passages found, with citations.
+"""
+
 import argparse
 import sys
+import textwrap
+
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
-from prompts import system_prompt
-from functions.call_function import available_functions, call_function
 
-load_dotenv()
-api_key = os.environ.get("GEMINI_API_KEY")
+import assistant
+from corpus import load_documents
+from providers import PROVIDERS, ProviderError, ensure_ready, make_client
+from retrieval import BM25Index
 
-if api_key is None:
-    raise RuntimeError(
-        "GEMINI_API_KEY not found in environment. Create a .env file with GEMINI_API_KEY='your_api_key_here' and don't commit it."
+RULE = "\u2500" * 68
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        prog="bayan",
+        description="Ask a question about bettergov.ph and get a grounded answer.",
     )
+    parser.add_argument("question", nargs="*", help="what you want to know")
+    parser.add_argument("--provider", choices=sorted(PROVIDERS), default="openrouter")
+    parser.add_argument("--model", help="override the provider's default model")
+    parser.add_argument("-k", "--context", type=int, default=6, help="passages to retrieve (default: 6)")
+    parser.add_argument("--offline", action="store_true", help="show retrieved passages without calling a model")
+    parser.add_argument("--show-prompt", action="store_true", help="print the grounded prompt sent to the model")
+    return parser.parse_args(argv)
 
-# Create Gemini client
-client = genai.Client(api_key=api_key)
+
+def _wrap(text, indent="  "):
+    return "\n".join(textwrap.fill(line, width=78, initial_indent=indent, subsequent_indent=indent)
+                     for line in text.splitlines() or [""])
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Chatbot")
-    parser.add_argument("user_prompt", type=str, help="User prompt")
-    parser.add_argument("--verbose", action="store_true",
-                        help="Enable verbose output")
-    args = parser.parse_args()
+def _print_sources(passages, scores=None):
+    print("  Sources")
+    for number, passage in enumerate(passages, start=1):
+        score = f"  ({scores[number - 1]:.2f})" if scores else ""
+        print(f"    [{number}] {passage.title}{score}")
+        print(textwrap.fill(passage.url, width=76, initial_indent="        ", subsequent_indent="        "))
+        preview = " ".join(passage.text.split())[:200]
+        if preview:
+            print(textwrap.fill(preview, width=76, initial_indent="        ", subsequent_indent="        "))
+    print()
 
-    prompt = args.user_prompt
 
-    # Build messages list using types.Content
-    messages = [types.Content(role="user", parts=[types.Part(text=prompt)])]
+def run(args):
+    question = " ".join(args.question).strip()
+    if not question:
+        raise SystemExit("bayan: ask a question, e.g.  python main.py \"how do I get a passport?\"")
 
+    documents = load_documents()
+    index = BM25Index(documents)
+    results = index.search(question, k=args.context)
+    if not results:
+        print("No matching services or guides were found in the snapshot.")
+        return 0
+
+    passages = [document for document, _ in results]
+    scores = [score for _, score in results]
+
+    print(RULE)
+    print("  BAYAN \u00b7 assistant for bettergov.ph")
+    print(RULE)
+    print(f"  question   {question}")
+    print(f"  retrieved  {len(passages)} of {len(documents)} documents")
+    print()
+
+    if args.offline:
+        _print_sources(passages, scores)
+        print("  --offline: retrieval only. Drop the flag to generate an answer.")
+        return 0
+
+    provider = PROVIDERS[args.provider]
+    model = args.model or provider.default_model
+    client = make_client(provider)
+    status = ensure_ready(provider, client, model)
+
+    if args.show_prompt:
+        print("  --- prompt sent to the model ---")
+        for message in assistant.build_messages(question, passages):
+            print(_wrap(f"{message['role'].upper()}: {message['content']}"))
+        print()
+
+    reply = assistant.answer(client, model, question, passages)
+
+    print(f"  provider   {provider.name} \u00b7 {model}  [{status}]")
+    print()
+    print("  Answer")
+    print(_wrap(reply))
+    print()
+    _print_sources(passages, scores)
+    print("  Confirm details on the official website before acting \u2014 requirements change.")
+    return 0
+
+
+def main(argv=None):
+    load_dotenv()
     try:
-        # Allow the model to iterate with tool calls until it returns a final answer.
-        for _ in range(20):
-            response = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=messages,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    temperature=0,
-                    tools=[available_functions],
-                ),
-            )
-
-            # Verify usage metadata is present
-            usage = getattr(response, "usage_metadata", None)
-            if usage is None:
-                raise RuntimeError(
-                    "Gemini API response missing usage metadata; request may have failed."
-                )
-
-            # Helper to extract token counts from either dict-like or object-like usage
-            def _get_token(u, *names):
-                for name in names:
-                    if isinstance(u, dict):
-                        val = u.get(name)
-                    else:
-                        val = getattr(u, name, None)
-                    if val is not None:
-                        return val
-                return None
-
-            prompt_tokens = _get_token(
-                usage, "prompt_tokens", "input_tokens", "prompt_token_count")
-            response_tokens = _get_token(
-                usage, "response_tokens", "completion_tokens", "response_token_count")
-
-            # Add model candidates to history so the model can see its own outputs
-            candidates = getattr(response, "candidates", None)
-            if candidates:
-                for cand in candidates:
-                    messages.append(cand.content)
-
-            # Handle any function calls the model requested
-            function_calls = getattr(response, "function_calls", None)
-
-            if args.verbose:
-                print(f"User prompt: {prompt}")
-                if prompt_tokens is None:
-                    print("Prompt tokens: unknown")
-                else:
-                    print(f"Prompt tokens: {prompt_tokens}")
-
-                if response_tokens is None:
-                    print("Response tokens: unknown")
-                else:
-                    print(f"Response tokens: {response_tokens}")
-
-                print("Response:")
-
-            if function_calls:
-                function_responses = []
-                for function_call in function_calls:
-                    function_call_result = call_function(
-                        function_call, verbose=args.verbose)
-
-                    if not getattr(function_call_result, "parts", None):
-                        raise RuntimeError("call_function returned no parts")
-
-                    part = function_call_result.parts[0]
-                    if getattr(part, "function_response", None) is None:
-                        raise RuntimeError(
-                            "function_response is missing from part")
-
-                    if getattr(part.function_response, "response", None) is None:
-                        raise RuntimeError(
-                            "function_response.response is missing")
-
-                    function_responses.append(part)
-
-                    if args.verbose:
-                        print(f"-> {part.function_response.response}")
-
-                # Append the function results as a user message so the model sees them
-                messages.append(types.Content(
-                    role="user", parts=function_responses))
-                # Continue the loop to let the model react to the tool results
-                continue
-
-            # No function calls => final assistant response
-            if not function_calls:
-                print(response.text)
-                break
-
-        else:
-            print("Maximum iterations reached without a final response.")
-            sys.exit(1)
-    except Exception as e:
-        print("Request to Gemini API failed:", e)
-        raise
+        return run(parse_args(argv))
+    except ProviderError as error:
+        print(f"\n{error}\n", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

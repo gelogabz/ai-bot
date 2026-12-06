@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bayan · bettergov.ph assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0C1A26; --paper:#F6F4EE; --panel:#FFFFFF; --line:#E3DED1;
+    --accent:#0B5FA5; --accent-deep:#0A4C84; --gold:#DFA200; --muted:#5C6B78;
+    --radius:14px; --shadow:0 1px 2px rgba(12,26,38,.05),0 12px 32px rgba(12,26,38,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:"Public Sans",system-ui,-apple-system,sans-serif;
+    font-size:16px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent); text-underline-offset:2px}
+  a:hover{color:var(--accent-deep)}
+  :focus-visible{outline:3px solid var(--gold); outline-offset:2px; border-radius:6px}
+
+  .topbar{background:var(--ink); color:#F2EFE6; padding:12px 0}
+  .wrap{width:min(820px,calc(100% - 40px)); margin:0 auto}
+  .topbar .wrap{display:flex; align-items:center; gap:12px}
+  .mark{width:26px; height:26px; flex:none}
+  .wordmark{font-weight:700; letter-spacing:.02em}
+  .wordmark span{color:#9FB6C9; font-weight:500}
+  .topbar .spacer{flex:1}
+  .topbar .docs{font-family:"JetBrains Mono",monospace; font-size:12px; color:#9FB6C9}
+
+  header.hero{padding:52px 0 26px}
+  h1{font-size:clamp(28px,4.6vw,42px); line-height:1.1; margin:0 0 12px; letter-spacing:-.02em; font-weight:700}
+  .lede{font-size:17px; color:var(--muted); max-width:60ch; margin:0}
+  .lede b{color:var(--ink); font-weight:600}
+
+  form.ask{margin:26px 0 0}
+  .askbox{display:flex; gap:10px; align-items:flex-end; background:var(--panel); border:1px solid var(--line);
+          border-radius:var(--radius); padding:10px 10px 10px 16px; box-shadow:var(--shadow)}
+  .askbox:focus-within{border-color:var(--accent)}
+  textarea{flex:1; border:0; resize:none; font:inherit; color:inherit; background:transparent;
+           padding:8px 0; max-height:160px; min-height:28px; outline:none}
+  button.ask{border:0; background:var(--accent); color:#fff; font:600 15px/1 "Public Sans",sans-serif;
+             padding:13px 20px; border-radius:10px; cursor:pointer}
+  button.ask:hover{background:var(--accent-deep)}
+  button.ask:disabled{opacity:.55; cursor:progress}
+
+  .chips{display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 0}
+  .chip{font:500 13px/1 "Public Sans",sans-serif; color:var(--accent-deep); background:#EAF1F7;
+        border:1px solid #D3E1EE; padding:8px 12px; border-radius:999px; cursor:pointer}
+  .chip:hover{background:#DCEAF5}
+
+  .options{display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin:16px 0 0; color:var(--muted); font-size:13px}
+  .options label{display:flex; align-items:center; gap:7px}
+  select,input.model{font:500 13px "JetBrains Mono",monospace; color:var(--ink); background:var(--panel);
+        border:1px solid var(--line); border-radius:8px; padding:7px 9px}
+  input.model{width:230px}
+
+  main{padding:22px 0 80px}
+  .chat{display:flex; flex-direction:column; gap:22px}
+  .turn{animation:rise .35s ease both}
+  @keyframes rise{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
+
+  .q{margin:0; font-weight:600}
+  .q .bubble{display:inline-block; background:#EAF1F7; border:1px solid #D3E1EE; border-radius:12px;
+             padding:8px 14px; font-weight:500}
+
+  .answer{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+          padding:20px 22px; box-shadow:var(--shadow)}
+  .answer .body{white-space:pre-wrap}
+  .answer .body p{margin:0 0 12px}
+  .answer .body p:last-child{margin-bottom:0}
+  .answer .body ol,.answer .body ul{margin:0 0 12px; padding-left:22px}
+  .answer .body li{margin:4px 0}
+  .cite{font:600 11px "JetBrains Mono",monospace; color:var(--accent-deep); background:#EAF1F7;
+        border:1px solid #D3E1EE; border-radius:6px; padding:0 4px; margin:0 1px; text-decoration:none; vertical-align:1px}
+  .cite:hover{background:var(--accent); color:#fff; border-color:var(--accent)}
+  .caret{display:inline-block; width:8px; height:1.05em; background:var(--accent); vertical-align:-2px; animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  .status{color:var(--muted); font-size:14px}
+  .error{border-left:3px solid #C0392B; background:#FBEDEB; color:#7A241B; padding:12px 16px; border-radius:10px; font-size:14px; white-space:pre-wrap}
+
+  .sources{margin-top:18px}
+  .sources h3{font:600 12px "JetBrains Mono",monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 10px}
+  .sources ol{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px}
+  .sources li{display:grid; grid-template-columns:26px 1fr; gap:10px; align-items:baseline}
+  .sources .n{font:600 12px "JetBrains Mono",monospace; color:var(--accent-deep); background:#EAF1F7; border-radius:6px; text-align:center; padding:3px 0}
+  .sources .t{font-weight:600; font-size:14.5px}
+  .sources .u{display:block; font:400 12.5px "JetBrains Mono",monospace; color:var(--muted); overflow-wrap:anywhere}
+  .kind{font:600 10.5px "JetBrains Mono",monospace; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-left:6px}
+
+  footer{border-top:1px solid var(--line); padding:20px 0 40px; color:var(--muted); font-size:13px}
+  footer code{font-family:"JetBrains Mono",monospace; background:#EDE9DE; padding:1px 5px; border-radius:5px}
+
+  @media (max-width:560px){
+    .askbox{flex-direction:column; align-items:stretch}
+    button.ask{width:100%}
+    input.model{width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .turn{animation:none}
+    .caret{animation:none}
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="wrap">
+      <svg class="mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <circle cx="16" cy="16" r="6" fill="#DFA200"/>
+        <g stroke="#8FB4D6" stroke-width="2" stroke-linecap="round">
+          <path d="M16 2.5v4M16 25.5v4M2.5 16h4M25.5 16h4M6.4 6.4l2.8 2.8M22.8 22.8l2.8 2.8M25.6 6.4l-2.8 2.8M9.2 22.8l-2.8 2.8"/>
+        </g>
+      </svg>
+      <div class="wordmark">BAYAN <span>· assistant for bettergov.ph</span></div>
+      <div class="spacer"></div>
+      <div class="docs" id="doc-count"></div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <header class="hero">
+      <h1>Ask about the Philippine government.</h1>
+      <p class="lede">Answers are grounded in a snapshot of <b>bettergov.ph</b> — its services, agencies and how-to guides — and cited back to the source page.</p>
+
+      <form class="ask" id="ask-form">
+        <div class="askbox">
+          <label class="sr-only" for="q" style="position:absolute;width:1px;height:1px;overflow:hidden">Your question</label>
+          <textarea id="q" rows="1" placeholder="How do I renew my passport?" autocomplete="off"></textarea>
+          <button class="ask" type="submit" id="send">Ask</button>
+        </div>
+        <div class="chips" id="chips">
+          <button type="button" class="chip">How do I renew my passport?</button>
+          <button type="button" class="chip">Requirements for an NBI clearance</button>
+          <button type="button" class="chip">How to get a TIN</button>
+          <button type="button" class="chip">SSS sickness benefit</button>
+          <button type="button" class="chip">How much is PhilHealth?</button>
+        </div>
+        <div class="options">
+          <label>Provider
+            <select id="provider"></select>
+          </label>
+          <label>Model
+            <input class="model" id="model" type="text" placeholder="default">
+          </label>
+        </div>
+      </form>
+    </header>
+
+    <main>
+      <div class="chat" id="chat" aria-live="polite"></div>
+    </main>
+
+    <footer class="wrap">
+      Retrieval runs locally over the committed snapshot; the answer is written by your chosen model and may need confirming on the official site.
+      Run with <code>uv run python web.py</code>.
+    </footer>
+  </div>
+
+<script>
+const chat = document.getElementById("chat");
+const form = document.getElementById("ask-form");
+const input = document.getElementById("q");
+const sendBtn = document.getElementById("send");
+const providerSel = document.getElementById("provider");
+const modelInput = document.getElementById("model");
+let config = { default_provider: "openrouter", defaults: {} };
+
+const escapeHtml = (s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+function format(text){
+  const blocks = escapeHtml(text).split(/\n\n+/);
+  return blocks.map((block) => {
+    const withBr = block.replace(/\n/g, "<br>");
+    const withCite = withBr.replace(/\[(\d+)\]/g, (m, n) =>
+      `<a class="cite" href="#src-${n}" title="Source ${n}">${n}</a>`);
+    const bold = withCite.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    if (/^\s*(\d+\.|[-•])\s/m.test(block)) {
+      const items = bold.split(/<br>\s*(?=\d+\.|[-•])/).map((s) => s.replace(/^\s*(\d+\.|[-•])\s*/, ""));
+      return `<ol>${items.map((s) => `<li>${s}</li>`).join("")}</ol>`;
+    }
+    return `<p>${bold}</p>`;
+  }).join("");
+}
+
+function newTurn(question){
+  const turn = document.createElement("div");
+  turn.className = "turn";
+  turn.innerHTML = `<p class="q"><span class="bubble"></span></p>
+    <div class="answer"><div class="body"></div><div class="status"></div>
+    <div class="sources" hidden><h3>Sources</h3><ol></ol></div></div>`;
+  turn.querySelector(".bubble").textContent = question;
+  chat.appendChild(turn);
+  turn.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block:"start"});
+  return {
+    body: turn.querySelector(".body"),
+    status: turn.querySelector(".status"),
+    sources: turn.querySelector(".sources"),
+    list: turn.querySelector(".sources ol"),
+  };
+}
+
+function renderSources(el, sources){
+  el.list.innerHTML = "";
+  sources.forEach((s, i) => {
+    const li = document.createElement("li");
+    li.id = `src-${i+1}`;
+    li.innerHTML = `<span class="n">${i+1}</span><span>
+      <a class="t" href="${s.url}" target="_blank" rel="noopener">${escapeHtml(s.title)}</a>
+      <span class="kind">${s.kind}</span>
+      <span class="u">${escapeHtml(s.url)}</span></span>`;
+    el.list.appendChild(li);
+  });
+  el.sources.hidden = false;
+}
+
+async function ask(question){
+  const ui = newTurn(question);
+  ui.body.innerHTML = '<span class="caret"></span>';
+  ui.status.textContent = "Retrieving from bettergov.ph…";
+  sendBtn.disabled = true;
+
+  try {
+    const res = await fetch("/api/ask", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({question, provider: providerSel.value, model: modelInput.value.trim(), k: 6}),
+    });
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", answer = "", errored = false;
+
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream:true});
+      let nl;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        const evt = JSON.parse(line);
+        if (evt.sources){ renderSources(ui, evt.sources); ui.status.textContent = "Writing…"; }
+        else if (evt.token){ answer += evt.token; ui.body.textContent = answer; ui.body.insertAdjacentHTML("beforeend", '<span class="caret"></span>'); }
+        else if (evt.error){ ui.body.innerHTML = `<div class="error">${escapeHtml(evt.error)}</div>`; errored = true; }
+      }
+    }
+    if (!errored){
+      ui.body.innerHTML = format(answer || "(no answer)");
+      ui.status.textContent = "";
+    }
+  } catch (error) {
+    ui.body.innerHTML = `<div class="error">Request failed: ${escapeHtml(String(error))}</div>`;
+  } finally {
+    sendBtn.disabled = false;
+  }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const q = input.value.trim();
+  if (!q) return;
+  input.value = "";
+  input.style.height = "auto";
+  ask(q);
+});
+
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey){ event.preventDefault(); form.requestSubmit(); }
+});
+
+document.getElementById("chips").addEventListener("click", (event) => {
+  const chip = event.target.closest(".chip");
+  if (chip) ask(chip.textContent.trim());
+});
+
+providerSel.addEventListener("change", () => {
+  modelInput.placeholder = "default · " + (config.defaults[providerSel.value] || "");
+  modelInput.value = "";
+});
+
+fetch("/api/config").then((r) => r.json()).then((cfg) => {
+  config = cfg;
+  providerSel.innerHTML = cfg.providers.map((p) =>
+    `<option value="${p}"${p === cfg.default_provider ? " selected" : ""}>${p}</option>`).join("");
+  modelInput.placeholder = "default · " + (cfg.defaults[cfg.default_provider] || "");
+  document.getElementById("doc-count").textContent = cfg.documents.toLocaleString() + " documents";
+});
+</script>
+</body>
+</html>
