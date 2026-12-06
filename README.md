@@ -6,6 +6,16 @@ government service, a permit, or the agency that handles it; Bayan retrieves the
 relevant pages from a snapshot of the site and answers **only** from them, with
 citations.
 
+> **A fan project.** Bayan is an independent, unaffiliated experiment. I built it
+> because I think bettergov.ph is one of the most useful things to happen to
+> Philippine public services in a long time, and I wanted an excuse to work
+> closely with their content. It is **not affiliated with, endorsed by, or
+> connected to** bettergov.ph or the volunteers who run it — everything here
+> comes from their public site, and everything built on top of it is my own work,
+> so any mistakes are mine, not theirs. If you find this useful, please go
+> support them directly: bettergov.ph is a volunteer-run civic effort, and they
+> deserve the credit and the help.
+
 ![The Bayan web interface answering a question about NBI clearance](docs/screenshots/ui.png)
 
 ## What it does
@@ -40,7 +50,7 @@ site with a headless browser because bettergov.ph is a client-rendered React app
 | Models | `openai` SDK against OpenRouter, Ollama, or Gemini's OpenAI-compatible endpoint |
 | Web UI | Standard-library `http.server`, streamed newline-delimited JSON |
 | Data capture | `urllib` for the index, Playwright for the rendered guides |
-| Tests | pytest — 8 tests |
+| Tests | pytest — 14 tests |
 
 ## Screenshots
 
@@ -127,4 +137,3 @@ legacy/            the original Boot.dev coding-agent exercise this grew from
 - **The index is capped at 1,000 records by the site.** bettergov.ph serves at most 1,000 documents per index, so the snapshot matches what the site itself searches over.
 - **Guides carry the depth, the index carries the breadth.** BM25 is a strong baseline here because the queries are short and the documents are specific; no embeddings service is needed, which keeps the project free and offline.
 - **The original coding agent is preserved** under `legacy/` — this project reuses its function-calling spirit (tools the model can lean on) but points it at a real public service instead of a sandbox.
-- **Not affiliated with the Philippine government.** This is a portfolio project that reads from bettergov.ph's public index.
